@@ -2,7 +2,9 @@ import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -21,8 +23,14 @@ const ROOT = findProjectRoot(dirname(fileURLToPath(import.meta.url)));
 process.chdir(ROOT);
 
 const SRC = process.argv[2] ?? "src";
-const libName = process.argv[3] ?? "ui";
 const LIBS_DIR = join(SRC, "libs");
+const libName = readdirSync(LIBS_DIR).find((entry) => {
+  const full = join(LIBS_DIR, entry);
+  return existsSync(full) && !entry.startsWith(".") && statSync(full).isDirectory();
+});
+if (!libName) {
+  throw new Error(`No library found in ${LIBS_DIR}`);
+}
 const LIB_DIR = join(LIBS_DIR, libName);
 const FEATURE_DIR = join(SRC, "features", "feature");
 const NESTED_DIR = join(FEATURE_DIR, "nested-feature");

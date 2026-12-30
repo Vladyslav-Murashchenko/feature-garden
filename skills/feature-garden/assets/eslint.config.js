@@ -35,7 +35,6 @@ export default defineConfig([
         { type: "app", pattern: "src/utils" },
         { type: "app", pattern: "src/App.tsx", mode: "file" },
         { type: "feature", pattern: "src/features/*" },
-        { type: "shared-feature", pattern: "src/shared-features/*" },
         { type: "lib-domain", pattern: "src/libs/domain" },
         { type: "lib-ui", pattern: "src/libs/ui" },
         { type: "lib-api", pattern: "src/libs/api" },
@@ -59,10 +58,10 @@ export default defineConfig([
               },
             },
             {
-              from: { type: ["feature", "shared-feature"] },
+              from: { type: "feature" },
               allow: {
                 to: {
-                  type: ["shared-feature", "lib-domain", "lib-ui", "lib-api"],
+                  type: ["lib-domain", "lib-ui", "lib-api"],
                 },
               },
             },
@@ -73,7 +72,7 @@ export default defineConfig([
             {
               disallow: {
                 to: {
-                  type: ["feature", "shared-feature"],
+                  type: "feature",
                   internalPath: "!index.ts",
                 },
               },
@@ -93,7 +92,7 @@ export default defineConfig([
     },
   },
   {
-    files: ["src/features/**", "src/shared-features/**"],
+    files: ["src/features/**"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -102,7 +101,7 @@ export default defineConfig([
             {
               group: ["..**"],
               message:
-                "Features cannot import from parent directories. Use absolute imports to access libraries and shared features.",
+                "Features cannot import from parent directories. Use absolute imports to access libraries.",
             },
             {
               group: ["./*/**"],

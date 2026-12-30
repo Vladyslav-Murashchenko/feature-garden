@@ -1,47 +1,32 @@
 # Module Placement
 
-## Decision Flow
-
-When deciding where a module should live, follow this sequence:
-
 Before deciding, read `feature-garden.config.yaml` and [Libraries](./libraries.md) to understand the existing libraries and their responsibilities.
 
-1. **Does it represent a well-defined concern that already has a matching library?**
-   - Yes → put it into that library.
-   - No → continue to step 2.
+## Decision Flow
 
-2. **Should this module be reusable across features?**
-   - No → keep it within the current feature.
-   - Yes → continue to step 3.
+1. If the module belongs to an existing library's concern, put it there.
+2. If modules directly inside one feature need it, keep it there as a local module or a nested feature used by that parent.
+3. If separate feature subtrees need to import the same code, including sibling features, ask whether the reuse would violate SRP. If the answer is yes or uncertain, keep local implementations and accept duplication.
+4. If reuse preserves one stable responsibility, create a focused library when no existing library fits. A business library may combine multiple libraries through explicitly declared, acyclic dependencies.
+5. Consider promotion to a root feature only in the exceptional cases below. Do not use it as the default answer to cross-feature reuse.
 
-3. **Does it represent a single, well-defined concern?**
-   - Yes → suggest [creating a new library](./libraries.md#adding-a-new-library) to the user.
-   - No → continue to step 4.
+## Exceptional Promotion to a Root Feature
 
-4. **Are you sure this reuse does not violate SRP?**
-   - No → do not reuse. Keep it in the feature and accept duplication.
-   - Yes → reuse via a shared feature.
+Promotion is appropriate when a large, cohesive subtree of an existing feature is already recursively decomposed and must be reused independently, or when a business library has grown so complex that many private modules need recursive decomposition behind a narrow public API. File count alone is not a reason to promote.
 
-## Libraries vs Shared Features
+Move the cohesive unit under `features/` as a root feature. Put the consumer-facing contract in a suitable library. The app layer acts as the composition root: it imports the implementing feature's public API and injects it into consumers through props, callbacks, or a provider. Consumers do not import another root feature directly.
 
-Libraries are the primary reuse mechanism. They encapsulate a single concern (e.g., domain logic, data access, UI primitives).
-
-Shared features are for code that already depends on multiple libraries (e.g., a UI + API composition). They are a deliberate trade-off — use only when you are confident the module has a single reason to change.
-
-Overusing shared features leads to complex and fragile dependency structures.
+When a contract is needed deep inside a feature, a context contract may live in a library and the app can supply its implementation. Do not wire one child feature to another inside the feature tree. Review app-level wiring in addition to running ESLint, because static imports do not reveal every injected dependency.
 
 ## Reuse Within a Single Feature
 
-If reuse happens only inside one parent feature, do not create a shared feature.
+Modules directly inside one feature can share a local module or import the same nested feature through its public entry point. A parent can compose its own child features, but a child cannot import modules from its parent or a sibling. If sibling features both need to import the same code, reconsider their boundaries, extract a focused library when the reuse preserves SRP, or keep separate implementations.
 
-Keep the code inside that parent feature:
-- as a plain module, for implementation reuse
-- as a nested feature, for a cohesive feature-level capability
+## Key Heuristics
 
-## Key Heuristics For Reuse
-
-- If it's domain logic with no infra dependencies → likely belongs in a domain library
-- If it's data access or caching → likely belongs in an API library
-- If it's a UI primitive with no domain knowledge → likely belongs in a UI library
-- If it composes multiple libraries into a reusable unit → candidate for shared feature
-- If unsure whether duplication is coincidental or real knowledge → keep duplicated and revisit later
+- Domain logic with no infrastructure dependencies often belongs in a domain library.
+- Data access or caching often belongs in an API library.
+- A domain-independent UI primitive often belongs in a UI library.
+- A small, cohesive business capability reused across features can have its own business library, even when it composes UI and API modules.
+- If a library needs a recursive tree of private modules, consider the exceptional promotion above.
+- If reuse may be coincidental, keep implementations local and revisit later.

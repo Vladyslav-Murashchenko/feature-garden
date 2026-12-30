@@ -13,7 +13,6 @@ Create the following folders inside `src/` (or the framework's source root):
 ```
 src/
 ├── features/
-├── shared-features/
 └── libs/
 ```
 

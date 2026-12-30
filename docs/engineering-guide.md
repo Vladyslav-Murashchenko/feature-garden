@@ -2,6 +2,8 @@
 
 This guide focuses on the practical side of Feature Garden. It helps you make decisions throughout the entire project lifecycle — from initial setup to long-term evolution.
 
+The `productivity-up` project linked in older examples has not yet been updated to architecture version 1.0.0. The library examples below show the intended current structure, not its present file layout.
+
 I recommend reading [Feature Garden Core](./core.md) before this guide.
 
 **Initial setup:**
@@ -16,7 +18,9 @@ I recommend reading [Feature Garden Core](./core.md) before this guide.
 - [Where should this module live?](#where-should-this-module-live)
 - [What belongs in the app layer?](#what-belongs-in-the-app-layer)
 - [How to reuse code?](#how-to-reuse-code)
-- [When to create a shared feature?](#when-to-create-a-shared-feature)
+- [Examples of focused libraries](#examples-of-focused-libraries)
+- [When to promote code to a root feature?](#when-to-promote-code-to-a-root-feature)
+- [How to compose independent features?](#how-to-compose-independent-features)
 - [How to hide library internals?](#how-to-hide-library-internals)
 - [How to manage state?](#how-to-manage-state)
 - [How to test the codebase?](#how-to-test-the-codebase)
@@ -204,7 +208,7 @@ In this case, the root-level features are:
 - Dashboard - the Dashboard screen main content
 - Reports - the Reports screen main content
 
-Note that you don’t need shared features here, as the App layer is responsible for composing these features into final screens.
+The App layer composes these independent features into final screens.
 
 Large features are not a problem — they can be decomposed into nested features on demand, keeping the top-level structure stable.
 
@@ -272,17 +276,14 @@ graph LR
     nested-1["nested-1"]
     nested-2["nested-2"]
     nested-3["nested-3"]
-    shared-feature
 
     feature --> nested-1
     feature --> nested-2
     nested-1 --> nested-3
-    nested-2 --> shared-feature
-    nested-3 --> shared-feature
 ```
 
 By constraining the direction of dependencies, Feature Garden limits the growth of structural complexity.
-For this to work, dependency directions must be strictly enforced. See the [Enforcement Guide](./enforcement-guide.md).
+For this to work, import directions must be enforced. See the [ESLint enforcement guide](../skills/feature-garden/references/enforcement-eslint.md). Cross-feature composition through dependency injection is reviewed separately.
 
 ## When and how to create a nested feature?
 
@@ -375,18 +376,20 @@ graph TD
     A -->|No| C{Should this module be reusable across features?}
 
     C -->|No| D[Keep it within the current feature]
-    C -->|Yes| E{Does it represent a single, well-defined concern?}
+    C -->|Yes| E{Are you sure this reuse does not violate SRP?}
 
-    E -->|Yes| F[Consider creating a new library]
-    E -->|No| G{Are you sure this reuse does not violate SRP?}
+    E -->|No| H[Keep local implementations and accept duplication]
+    E -->|Yes| G{Does it need recursive decomposition and a narrow public API?}
 
-    G -->|No| H[Do not reuse — keep it in the feature and accept duplication]
-    G -->|Yes| I[Reuse via a shared feature]
+    G -->|No| F[Create a focused library]
+    G -->|Yes, exceptionally| I[Promote to a root feature and compose in app]
 ```
 
 ## What belongs in the app layer?
 
 The app layer is responsible for composing features into pages, and pages into the application, following your framework conventions.
+
+The app layer is also the **composition root** for dependency injection. It selects implementations and supplies them to features through explicit props, callbacks, or providers. This does not require a DI container framework. Keep the wiring close to the relevant route or screen rather than putting it all in one file.
 
 Unlike other layers, the app layer does not have to use a dedicated folder named `app`. Instead, use the folder structure required by your framework.
 
@@ -406,22 +409,21 @@ The app layer can also include things such as:
 - Application-level redirects
 - Framework-specific configuration files
 
-Note that if something is needed in both features and the app layer, it should live in a dedicated library. For example, provider implementations should live in libraries, while the app layer should only compose them. If the app layer needs access to these libraries, explicitly allow this in your enforcement rules.
+If a contract or reusable module is needed in both features and the app layer, put it in a dedicated library. The app may supply a feature implementation through that contract. Explicitly allow the required app-to-library imports in ESLint.
 
 The app layer should stay thin. It should compose features and configure the application, but it should not contain feature-specific details.
 
 ## How to reuse code?
 
-If a module needs to be reused across different features, the primary mechanism is libraries.
+Modules in the same feature folder can share code locally. If different features need the same code, use a focused library when that reuse preserves SRP. A business library may depend on UI, API, and domain libraries when those dependencies are declared in ESLint.
 
-UI, API, and Domain libraries cover common reuse scenarios. As your application evolves, you may introduce additional libraries to address more specific use cases.
-Each library should be focused on a single concern of the system. Avoid generic libraries like utils, helpers, components, or hooks, as they tend to accumulate unrelated responsibilities over time.
+Libraries prioritize direct reuse of individual modules. They can use flat files and vertical slices, but should remain maintainable without a recursive feature tree. A feature can grow through nested features instead. Avoid generic libraries like utils, helpers, components, or hooks, as they tend to accumulate unrelated responsibilities over time.
 
-In cases where code cannot be placed in a library because it already depends on multiple libraries (for example, a combination of UI and API), it can be reused through shared features.
+Library names can describe a broad concern (`ui`, `api`, `domain`) or a focused business capability (`user-picker`, `edit-task-name`). Root feature names describe application capabilities, such as `task-management` or `reporting`.
 
-However, overusing shared features can lead to complex and fragile dependency structures. Before extracting code into a shared feature, read the next section.
+See the [Libraries vs Features comparison](./core.md#libraries-vs-features) for the structural distinction.
 
-## When to create a shared feature?
+## Examples of focused libraries
 
 Two software engineering principles are not always easy to use together: DRY and SRP.
 
@@ -436,15 +438,9 @@ If you accidentally hide a coincidentally repeated code pattern behind a module,
 
 In Feature Garden, a good reuse heuristic is to ask whether the module belongs to a dedicated library.
 
-If it does, the module likely represents reusable knowledge and can be extracted into that library.
+If it does, the module likely represents reusable knowledge and can be extracted into that library. If no existing library fits, a new focused business library may still be appropriate. If the repeated code has different reasons to change in each feature, keep local implementations.
 
-If it does not, the module probably acts as a composition layer over other libraries. Reusing composition modules is risky because they often have multiple reasons to change.
-
-But if you are sure that this reuse doesn't violate SRP, Feature Garden provides shared features.
-
-Let's look at examples when shared features can be justified.
-
-Example from [productivity-up](https://github.com/Vladyslav-Murashchenko/productivity-up):
+When reuse represents one stable responsibility and does not require a feature tree, place it in a focused library. For example, the task-name editor can be organized as follows:
 ```
 features/
 └── tasks/
@@ -455,22 +451,20 @@ features/
     └── task/
         ├── ...
         └── TaskName.tsx      # imports EditTaskNameModal
-shared-features/
+libs/
 └── edit-task-name/
-    ├── index.ts              # exports EditTaskNameModal
-    ├── EditTaskNameForm.tsx
+    ├── _EditTaskNameForm.tsx # private to this library
     ├── EditTaskNameModal.tsx
     └── EditTaskNameModal.test.tsx
 ```
-In this example, `edit-task-name` is the same modal that opens when the user clicks on a task name.
+In this proposed structure, `edit-task-name` is a business library with one responsibility: editing a task name. Its public modal can import UI and API libraries if those edges are explicitly allowed in the library dependency DAG. The library does not need a feature tree.
+The project's ESLint config must register `lib-edit-task-name` and explicitly allow its required `lib-ui` and `lib-api` dependencies; the reference config only lists the initial libraries.
 
 Note that `active-task` and `task` use different `TaskName` components because the name behaves differently in each place. In `active-task`, the name is truncated. In `task`, the full name is always displayed. If the name takes several lines, the task card itself becomes taller.
 
 This means you stay in control of where to apply DRY and where to intentionally keep duplication.
 
-In this particular case, the shared feature could also be avoided by moving `edit-task-name` higher in the component tree, above both components. However, this would force me to lift the state up or introduce a global state solution.
-
-Another example from [productivity-up](https://github.com/Vladyslav-Murashchenko/productivity-up):
+Another small reusable unit is the time-interval card:
 ```
 features/
 └── tasks/
@@ -486,20 +480,20 @@ features/
         └── time-intervals/
             ├── ...
             └── TimeInterval.tsx       # imports TimeIntervalCard
-shared-features/
+libs/
 └── time-interval/
-    ├── index.ts                       # exports TimeIntervalCard
     └── TimeIntervalCard.tsx
 ```
 Both `task` and `active-task` have local nested features named `time-intervals`.
 
 At the UI, these `time-intervals` features look very similar. However, they have very different behaviors. Inside `task`, `time-intervals` provides full CRUD functionality. Inside `active-task`, `time-intervals` are read-only, and an additional active time interval is displayed.
 
-If `time-intervals` were extracted into a shared feature, it would definitely violate SRP. Instead, the shared feature is `time-interval`, which is responsible only for displaying the card component.
+Extracting both `time-intervals` capabilities into one reusable unit would mix their different behaviors. The focused `time-interval` library shares only the card component.
+Register this library and any library-to-library dependencies in ESLint as well.
 
-This way, the card component can be changed in one place, while the risk of violating SRP is much smaller than with reusing the whole `time-intervals` feature. If at some point `TimeIntervalCard` becomes too different across views, the shared feature can be replaced with a unique implementation inside each feature.
+This way, the card can change in one place. If its behavior diverges across views, each feature can own its own implementation.
 
-It is important to note that you do not need to create a shared feature when reuse occurs only within a single feature.
+When modules in the same feature reuse code, it can remain local to that feature.
 Look at the example:
 ```
 features/
@@ -522,11 +516,27 @@ features/
                     ├── validateInterval.ts
                     └── validateInterval.test.ts
 ```
-In the example, both `CreateInterval` and `EditInterval` use the `interval-form` feature.
+In the example, `CreateInterval` and `EditInterval` are modules in `interval-forms`; both use its child feature `interval-form`.
 
-If these two components were extracted into separate nested features, this reuse would require a shared feature. However, this separation is unlikely to be useful, because both components are just variants of `IntervalForm`.
+There is no reason to split `CreateInterval` and `EditInterval` into independent features merely to share `IntervalForm`. Both are variants composed inside the same parent.
 
 This is another reason why I recommend postponing nested feature extraction until there are more than `{nestedFeatureThreshold}` modules inside a feature.
+
+## When to promote code to a root feature?
+
+Promotion is an **exceptional** solution, not a routine response to code being used twice. Consider it only when a large, cohesive piece of an existing feature is already recursively decomposed and must be reused independently, or when a business library has grown so much that many private modules need recursive decomposition behind a narrow public API. The need for that tree and encapsulation is the deciding factor; the number of files alone is not.
+
+Move the cohesive unit under `features/` as a root feature. Its consumers must not import it directly. Define a small contract in a suitable library and wire the implementation to consumers in the app layer. If the code is not cohesive enough to share, keep separate local implementations.
+
+The move itself is straightforward because the nested subtree cannot import its parent. Its internal imports can stay the same; the integration work is updating the former parent and wiring independent consumers in the app layer.
+
+## How to compose independent features?
+
+When a root feature needs functionality implemented by another root feature, define the consumer's required contract in a library. The app imports both public feature APIs, chooses the implementation, and injects it through a prop, callback, or provider. A provider or context contract can also live in a library when a deeply nested consumer needs it. The consumer never imports the implementing feature.
+
+For example, `app/tasks-page` can pass the public `TaskEditor` component from `features/task-editor` to the public `Tasks` component from `features/tasks` through a typed `editTask` prop. The contract is defined in `libs/task-editor-contract`. Only the app connects the two features; `features/tasks` depends on the contract, not on `features/task-editor`.
+
+Composition inside a feature tree remains local to a parent and its own children. Do not connect independent child features to one another through props or context inside the feature tree. Review cross-feature wiring in the app layer: static import rules cannot prove where a runtime dependency was injected.
 
 ## How to hide library internals?
 
@@ -534,7 +544,7 @@ By default, Feature Garden treats all modules inside a library as public. Since 
 
 However, sometimes you need to hide certain modules behind a library's boundary to achieve the desired encapsulation. For example, a database client or an internal utility should only be used within the library itself.
 
-The Feature Garden ESLint config includes [a rule](../skills/feature-garden/assets/eslint.config.js#L82) that makes modules private to the library. Add a `_` prefix to the module name, and it becomes inaccessible from outside the library:
+The [Feature Garden ESLint config](../skills/feature-garden/assets/eslint.config.js) includes a rule that makes modules private to the library. Add a `_` prefix to the module name, and it becomes inaccessible from outside the library:
 
 ```
 libs/api/
@@ -651,7 +661,7 @@ Not every team will run into these challenges, and in many cases, they can still
 
 Feature Garden does not try to replace higher-level isolation strategies such as monorepos or microfrontends. Instead, it provides a solid foundation for adopting them later if the system needs them.
 
-For example, teams may move to a monorepo with tools like [Nx](https://nx.dev/). In that case, Feature Garden makes package boundaries easier to discover: root-level features already represent natural candidates for extraction into separate packages. Each package can still follow Feature Garden internally and collocate its own shared features and libraries.
+For example, teams may move to a monorepo with tools like [Nx](https://nx.dev/). In that case, Feature Garden makes package boundaries easier to discover: root-level features already represent natural candidates for extraction into separate packages. Each package can still follow Feature Garden internally with its own feature tree and libraries.
 
 If even stronger isolation is needed, teams can introduce microfrontends on top of the existing architecture without discarding it.
 

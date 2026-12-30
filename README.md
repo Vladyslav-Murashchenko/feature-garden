@@ -1,5 +1,7 @@
 # Feature Garden Front-End Architecture
 
+> Feature Garden architecture version: **1.0.0**. See the [changelog](./CHANGELOG.md).
+
 Feature Garden is an opinionated, tree-based, modular architecture for structuring front-end applications around local reasoning.
 
 - [What problem does this solve?](#what-problem-does-this-solve)
@@ -77,7 +79,7 @@ Read more about [Feature Garden Core](./docs/core.md) principles.
 
 ## Reference implementation
 
-A full working example built using Feature Garden is available here:
+A working example based on an earlier version of Feature Garden is available here:
 
 https://github.com/Vladyslav-Murashchenko/productivity-up
 
@@ -85,13 +87,12 @@ The project demonstrates:
 - Layer separation (**libs**, **features**, **app**)
 - Strict import boundaries enforced with ESLint
 - Nested feature composition
-- Practical usage of shared features
 
-It is a small but complete application that can serve as a reference implementation.
+`productivity-up` has not yet been updated to architecture version 1.0.0. Its code may differ from the current examples and rules. Use the documentation in this repository as the source of truth for the current architecture.
 
 ## Why “Garden”?
 
-Imagine a world with countless plants.  
+Imagine a world with countless plants.
 They are different, yet share the same chemical compounds.
 
 In the Feature Garden metaphor:
@@ -100,17 +101,9 @@ In the Feature Garden metaphor:
 - Plants are **features**
 - The garden is the **app**
 
-Chemical compounds are reusable across plants.  
-Each plant in the garden is unique and self-contained.  
+Chemical compounds are reusable across plants.
+Each plant in the garden is unique and self-contained.
 The garden determines which plants exist and how they are arranged.
-
-Most plants grow independently, like trees.  
-But there are also vines (**shared-features**) — a special kind of plant that wraps around others.
-Vines are useful, but if the garden contains too many of them, it can turn into an impenetrable jungle.
-
-An interesting property of plants is that a branch can be cut off and grown as a separate plant, or grafted onto another one.
-Feature Garden follows the same principle: nested features are independent of their parents and can be extracted to reuse elsewhere.
-This is only possible when dependency rules are strictly enforced.
 
 ## Documentation
 

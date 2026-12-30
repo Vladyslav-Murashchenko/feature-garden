@@ -2,7 +2,7 @@
 name: feature-garden
 description: >
   Feature Garden architecture for frontend projects. Use when: organizing folder structure,
-  deciding where a module should live, creating or nesting features, extracting shared features,
+  deciding where a module should live, creating or nesting features, promoting exceptional reusable feature trees,
   creating or structuring libraries, setting up ESLint boundary enforcement (no-cycle, boundaries plugin,
   no-restricted-imports), initializing a new project with Feature Garden, implementing new frontend functionality,
   migrating legacy modules, helping AI agents work with limited context using Feature Garden boundaries.
@@ -11,18 +11,15 @@ description: >
 
 # Feature Garden Architecture Skill
 
+> Feature Garden architecture version: **1.0.0**.
+
 > **Source:** [Feature Garden](https://github.com/Vladyslav-Murashchenko/feature-garden)
 
 ## Layers
 
 - `libs` — collections of reusable building blocks.
 - `features` — cohesive modules that form tree-like structures. Private by default, public via `index.ts`.
-- `app` — composes features into the final application. Not a strict folder name — use whatever routing/composition folder the framework provides.
-
-The `features` layer contains two kinds of features:
-
-- `regular features` — product features composed by the app layer.
-- `shared features` — reusable features used by regular features. Use sparingly — prefer libraries for code reuse.
+- `app` — the composition root that composes features and injects dependencies. Not a strict folder name — use whatever routing/composition folder the framework provides.
 
 ## Rules of Feature Garden
 
@@ -32,15 +29,16 @@ Module dependencies must form a directed acyclic graph.
 
 Allowed dependencies:
 
-- `app -> regular features`
-- `regular features -> shared features`
+- `app -> root features`
+- `app -> libs` when needed for contracts or composition
 - `features -> libs`
+- `parent feature -> immediate nested feature` through its public entry point
 
 Disallowed dependencies:
 
 - `libs -> features`
 - `libs -> app`
-- `shared features -> regular features`
+- `feature -> independent root feature`
 - `features -> app`
 
 Additional rules:
@@ -50,14 +48,14 @@ Additional rules:
 - Folders at any depth inside the features layer are features. Technical folders such as `ui/`, `models/`, `utils/`, and `api/` are not allowed.
 - Modules inside a feature cannot import from the parent feature: `..**` is restricted.
 - Modules inside a feature cannot import private modules from nested features: `./*/**` is restricted.
-- All rules must be enforced by tooling (ESLint or equivalent). If a rule is not enforced, notify the user. Inspect and preserve the active tooling configuration before editing architecture-sensitive code.
+- Cross-feature injection must be wired in the app layer through an explicit contract. Passing one independent child feature to another inside the feature tree violates this convention.
+- Import and visibility rules must be enforced by tooling (ESLint or equivalent). App-only dependency injection must also be checked during code review. Inspect and preserve the active tooling configuration before editing architecture-sensitive code.
 
 ## Folder Structure
 
 ```
 src/
-├── features/ # regular features
-├── shared-features/ # shared features
+├── features/ # root and nested features
 ├── libs/ # libs layer
 └── ... # app layer
 ```
@@ -76,15 +74,13 @@ If an affected file is classified as `app` and the change implements behavior, t
 
 Use Feature Garden boundaries to choose the smallest useful context.
 
-First classify the boundary touched by the requested change using Requested Change Boundary Classification: app/legacy code, root feature, nested feature, shared feature, or library.
+First classify the boundary touched by the requested change using Requested Change Boundary Classification: app/legacy code, root feature, nested feature, or library.
 
 If the target is inside a feature, start with that feature folder and read the files directly relevant to the task. Treat nested features and libraries as external boundaries unless the task explicitly targets them.
 
 If the target is app/legacy code, start with the local route/composition area and the public APIs it consumes. For migration work, inspect both the current legacy module and the intended Feature Garden destination before deciding what context to expand.
 
 If the target is a library, start with that library's implementation files relevant to the task, and its rules in `feature-garden.config.yaml`. Read consuming features only when usage context is needed to preserve behavior.
-
-If the target is a shared feature, treat it like a feature that may have multiple consumers. Start with the shared feature's public API and relevant internals, then inspect consumers only when changing its contract.
 
 Do not expand context mechanically through imports. Read child internals only when modifying that child feature. Read parent code only when composition context is needed. Read libraries only when their public API, implementation, or rules are involved.
 
@@ -107,7 +103,7 @@ If the user chooses Feature Garden implementation, do not start the new function
 
 Read only the reference files that match the current task:
 
-- [Module Placement](./references/module-placement.md) — deciding where new or moved code belongs; library vs local feature vs shared feature.
+- [Module Placement](./references/module-placement.md) — deciding where new or moved code belongs; library vs local feature vs exceptional root-feature promotion.
 - [Nested Features](./references/nested-features.md) — extracting child features; `nestedFeatureThreshold`; module counting; naming; avoiding premature extraction.
 - [Libraries](./references/libraries.md) — creating or changing libraries; vertical slices; public/private library modules; `feature-garden.config.yaml`; library ESLint rules.
 - [Hide External Dependency](./references/hide-external-dependency.md) — restricting an external package so only one owning library can import it.

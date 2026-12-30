@@ -8,7 +8,7 @@ Each library represents a clear application concern, such as UI, API, or domain.
 
 They encapsulate implementation details, such as external libraries, infrastructure-specific logic, or domain knowledge, hiding them from the rest of the application by acting as facades or adapters.
 
-Libraries are typically independent and unaware of each other. However, dependencies between libraries are allowed. Use the project's ESLint config as the source of truth for allowed library dependencies.
+Libraries are typically independent and unaware of each other. However, dependencies between libraries are allowed. A focused business library may compose UI, API, and domain modules when those dependencies are explicitly declared in the project's ESLint config.
 
 ## Structuring a Library
 
@@ -16,6 +16,8 @@ To prevent libraries from becoming messy, split them into **vertical slices**.
 Each slice should have a clear responsibility — typically aligned with domain entities or use cases.
 
 Slices do not need to be consistent across libraries — each library uses a strategy that fits its purpose.
+
+Libraries prioritize direct reuse of individual modules. If a business library becomes too complex to maintain without a recursive tree of private modules and a narrow public API, consider the exceptional promotion described in [Module Placement](./module-placement.md#exceptional-promotion-to-a-root-feature).
 
 Libraries do not have `index.ts` files. All modules in a library are public by default, unless they are explicitly marked private.
 
@@ -39,7 +41,7 @@ Before creating a new library, ask the user:
 2. Document it in `feature-garden.config.yaml`
 3. Update the ESLint config:
    1. Add a `boundaries/elements` entry with pattern `src/libs/<name>`.
-   2. In `boundaries/dependencies`, allow `feature` and `shared-feature` to import it.
+   2. In `boundaries/dependencies`, allow `feature` to import it. Allow `app` when it needs the library for composition or a dependency-injection contract.
    3. IF other libraries depend on it, add allow rules for those too.
    4. IF it wraps external packages, add disallow/allow rules. See [Hide External Dependency](./hide-external-dependency.md).
 

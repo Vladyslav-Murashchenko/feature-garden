@@ -52,7 +52,7 @@ export default defineConfig({
 ### Project-Specific Adjustments
 
 1. **`boundaries/elements`** — Set `app` patterns to match the framework's routing/composition folders (e.g., `app` for Next.js, `src/routes` for TanStack Start). IF existing project, add all pre-existing project structure folders to the `app` type.
-2. **`boundaries/dependencies`** — IF new project, remove library types from the `app` allow list. IF existing project, keep all libraries allowed from `app`.
+2. **`boundaries/dependencies`** — Keep `app` access to the libraries it uses for composition or dependency-injection contracts. Declare every allowed library-to-library edge explicitly. Do not add direct dependencies between independent root features.
 3. **Library types** — Remove any `lib-*` types from the config that are NOT listed in `feature-garden.config.yaml`.
 4. **`boundaries/ignore`** — Update ignored files to match project entry points (e.g., `src/main.ts`, `src/index.tsx`, `src/vite-env.d.ts`).
 
@@ -61,5 +61,7 @@ export default defineConfig({
 ### Validate (mandatory — do not skip)
 
 - Run [scripts/test-boundaries.mjs](../scripts/test-boundaries.mjs) — all checks must pass.
+- The script uses `src/pages` for its app fixture by default. For a framework with a different app directory, pass its source root and an app directory matched by `boundaries/elements` as positional arguments.
 - IF new project, run the linter — it must report zero errors.
+- Review cross-feature dependency injection in the app layer. ESLint verifies imports and visibility, but cannot prove where a runtime dependency was wired.
 

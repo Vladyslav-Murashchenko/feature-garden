@@ -5,6 +5,7 @@ Feature Garden is an opinionated, tree-based, modular architectural methodology 
 - [Terminology](#terminology)
 - [Goal](#goal)
 - [Core Idea](#core-idea)
+- [Libraries vs Features](#libraries-vs-features)
 - [Feature Tree](#feature-tree)
 - [Rules](#rules)
 
@@ -51,21 +52,23 @@ Root-level features typically represent user-facing capabilities.
 Modules inside a feature are private by default and become public only through the feature’s public entry point (`index.ts`).
 Features can be nested, forming a [Feature Tree](#feature-tree) that helps manage complexity.
 
-The features layer consists of two folders: `features` and `shared-features`.
-The difference lies in how root-level features are used:
-
-- Root-level features in `features` are used only by the app layer
-- Root-level features in `shared-features` can be used by any feature
-
-This enables reuse at the feature level.
-
-Shared features are not the primary mechanism for structuring an application.
-They represent a deliberate trade-off, used only when avoiding duplication (DRY) is more important than preserving strict architectural isolation.
+Features live in `features/`. A root-level feature is imported by the app layer, while a nested feature is imported only by its immediate parent through its public entry point. Independent root-level features do not import one another.
 
 ### App
-The App layer is responsible for composing features into the final application. Composition should follow the framework’s conventions and mechanisms.
+The App layer is the application's composition root: it composes features into the final application and supplies their dependencies. Composition should follow the framework’s conventions and mechanisms.
 
-This layer is also responsible for injecting application-wide dependencies, such as providers, configuration, adapters, stores, clients, and other global setups.
+It selects implementations and wires them to consumers through explicit contracts, props, or providers. It also configures application-wide providers, stores, clients, and other global setups. Cross-feature composition belongs in this layer.
+
+## Libraries vs Features
+
+| Property | Library | Feature |
+| --- | --- | --- |
+| **Design priority** | Direct reuse of individual modules | Encapsulation of internal modules |
+| **Cross-feature reuse** | Direct imports | Composition in the app layer |
+| **Recursive decomposition by default** | ❌ | ✅ |
+| **Same-layer dependencies** | Explicit DAG | Tree |
+| **Typical public API** | Often broad, exposing individual modules directly | A small, focused interface that hides substantial functionality |
+| **Information hiding** | Opt-in (`_` prefix) | By default (`index.ts`) |
 
 ## Feature Tree
 
@@ -95,36 +98,40 @@ This combination of symmetric isolation and explicit tree structure gives Featur
 
 - **Local decomposition** — a growing feature can be split inward into nested features without exposing internal complexity to the rest of the app.
 - **Scoped names** — nested feature names describe local responsibility instead of carrying their parent context as a prefix.
-- **Simple promotion** — moving a nested feature to shared-features, or somewhere else, requires changing imports in only one place: its immediate parent.
+- **Simple promotion** — a nested feature can move to the root of `features/` without changing imports inside its subtree, because it does not depend on its parent. Cross-feature use, when needed, is then wired in the app layer.
 - **Nesting is cheap** — depth does not make any import paths longer, so nested features avoid common deep nesting issues.
 
 Unlike layer-based approaches like FSD, where isolation applies primarily between slices of the same layer, these properties hold recursively at every nesting level.
 
-These advantages are powerful, but trees are not universal enough to represent the full dependency graph of a real application. Feature Garden’s trade-off is to use trees by default, and fall back to libraries and shared features when reuse requires a more general DAG.
+These advantages are powerful, but trees are not universal enough to represent the full dependency graph of a real application. Feature Garden’s trade-off is to use trees by default, and fall back to libraries and feature composition in the app layer when reuse requires a more general DAG.
 
 ## Rules
-- Module dependencies must form a directed acyclic graph
-- Layers must follow the dependency rules shown below
+
+Allowed dependency directions between layers:
+
 ```mermaid
 graph LR
     libs["libs"]
     app["app"]
 
-    subgraph featuresLayer["features layer"]
-        regularFeatures["regular features"]
-        sharedFeatures["shared features"]
-    end
+    features["features"]
 
-    sharedFeatures --> libs
-    regularFeatures --> sharedFeatures
-    regularFeatures --> libs
-    app --> regularFeatures
+    features --> libs
+    app --> features
+    app --> libs
 ```
-- Dependencies between libraries must be explicit
-- Folders at any depth inside the features layer are features. Technical folders are not allowed.
-- Modules inside a feature cannot import from the parent feature: `..**` is restricted.
-- Modules inside a feature cannot import private modules from nested features: `./*/**` is restricted.
-- All rules must be enforced by tooling (ESLint or equivalent)
+
+| Rule | Enforced by |
+| --- | --- |
+| Module imports must form a directed acyclic graph. | Linter (`import-x/no-cycle`) |
+| Imports between layers must follow the directions above. | Linter (`boundaries/dependencies`) |
+| Dependencies between libraries must be explicitly declared. | Linter (`boundaries/dependencies`) |
+| App imports only root features through their public entry points. | Linter (`boundaries/dependencies`) |
+| Feature modules cannot import from their parent: `..**` is restricted. | Linter (`no-restricted-imports`) |
+| Feature modules cannot import private modules of child features: `./*/**` is restricted. | Linter (`no-restricted-imports`) |
+| Feature modules cannot import through the features-root alias: `@/features/**` is restricted. | Linter (`no-restricted-imports`) |
+| Folders at any depth inside `features/` represent features; technical folders are not allowed there. | Review / agent |
+| Cross-feature dependency injection and composition happen only in the app layer. | Review / agent |
 
 ## Read next
 

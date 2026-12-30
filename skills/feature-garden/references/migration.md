@@ -57,10 +57,20 @@ Start this phase only after the user explicitly approves the plan.
 
 Keep implementation unchanged. If behavior changes are needed, stop and ask the user to approve them as a separate task.
 
+## Migrating Previously Shared Code
+
+For code shared across independent features, inspect its public API, consumers, and library dependencies before selecting a destination:
+
+1. Move small, cohesive capabilities into an existing or new focused library. Declare any library-to-library edges in ESLint and update consumers to import the library modules directly.
+2. Only if a large cohesive capability already has a feature tree, or a business library needs recursive decomposition of many private modules, move it under `features/` as a root feature. Define a consumer-facing contract in a library and move cross-feature wiring into the app layer. Update the consuming feature's public API if it accepts an injected implementation.
+3. Keep unrelated or coincidentally similar code local to each feature.
+
+Document every moved module, import update, and app composition point in the migration plan. Verify import boundaries with ESLint and review runtime injection separately.
+
 ## Avoid
 
 - Starting actual migration before the user approves the plan.
 - Mixing migration with new functionality or refactoring implementation.
 - Migrating more modules than needed to satisfy Feature Garden rules.
 - Importing legacy app code from Feature Garden modules.
-- Creating shared features when a library or local feature module is enough.
+- Promoting routine reusable code to a root feature when a focused library is enough.

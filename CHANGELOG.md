@@ -2,8 +2,16 @@
 
 ## 1.0.0 — first versioned architecture
 
-This release changes the architecture for reuse between independent features. Focused libraries now cover reusable modules, including cohesive business functionality that combines other libraries through explicit, acyclic dependencies.
+### Architecture
 
-Promotion to a root feature is reserved for exceptional cases: reusing a large, already decomposed feature subtree, or decomposing a business library whose many private modules need a recursive tree and a narrow public API. The app layer acts as the composition root and injects such a feature into consumers through an explicit contract.
+- Removed `shared-features/` entirely from Feature Garden.
+- Reuse cohesive business functionality through focused libraries in `libs/`. A business library may depend on other libraries through explicitly declared, acyclic dependencies.
+- In the rare case where an entire feature with an internal tree must be reused, move it to the root of `features/` and compose it with its consumers in the app layer.
 
-The previous architecture was unversioned. Projects that adopted it should update their folder structure, import rules, and ESLint configuration when migrating to 1.0.0.
+### Migrating existing shared features
+
+- Move a relatively small shared feature into a focused library and update its consumers to import the library modules.
+- For a large shared feature with recursive nested features, move its subtree to a root feature under `features/`. Define the consumer-facing contract in a library. The app layer connects the feature to its consumers through props or dependency injection using a contract or provider defined in that library.
+- Update imports and ESLint boundaries to remove the shared-features.
+
+The previous architecture was unversioned. The `productivity-up` reference application has not yet been migrated to 1.0.0.

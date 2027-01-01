@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1 — boundary test improvements
+
+### Tooling
+
+- Updated `test-boundaries.mjs` to check whether imports are allowed or rejected without relying on specific ESLint rule IDs.
+- Added allowed control cases for forbidden imports and checked both files in cycle tests.
+- Separated ESLint execution and output errors from architecture violations.
+
 ## 1.0.0 — first versioned architecture
 
 ### Architecture

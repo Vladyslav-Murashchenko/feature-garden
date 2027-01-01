@@ -2,7 +2,7 @@
 
 This guide focuses on the practical side of Feature Garden. It helps you make decisions throughout the entire project lifecycle — from initial setup to long-term evolution.
 
-The `productivity-up` project linked in older examples has not yet been updated to architecture version 1.0.0. The library examples below show the intended current structure, not its present file layout.
+The `productivity-up` project linked in older examples has not yet been updated to architecture version 1.0.1. The library examples below show the intended current structure, not its present file layout.
 
 I recommend reading [Feature Garden Core](./core.md) before this guide.
 

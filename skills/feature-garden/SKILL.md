@@ -11,7 +11,7 @@ description: >
 
 # Feature Garden Architecture Skill
 
-> Feature Garden architecture version: **1.0.0**.
+> Feature Garden architecture version: **1.0.1**.
 
 > **Source:** [Feature Garden](https://github.com/Vladyslav-Murashchenko/feature-garden)
 

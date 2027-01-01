@@ -1,6 +1,6 @@
 # Feature Garden Front-End Architecture
 
-> Feature Garden architecture version: **1.0.0**. See the [changelog](./CHANGELOG.md).
+> Feature Garden architecture version: **1.0.1**. See the [changelog](./CHANGELOG.md).
 
 Feature Garden is an opinionated, tree-based, modular architecture for structuring front-end applications around local reasoning.
 
@@ -88,7 +88,7 @@ The project demonstrates:
 - Strict import boundaries enforced with ESLint
 - Nested feature composition
 
-`productivity-up` has not yet been updated to architecture version 1.0.0. Its code may differ from the current examples and rules. Use the documentation in this repository as the source of truth for the current architecture.
+`productivity-up` has not yet been updated to architecture version 1.0.1. Its code may differ from the current examples and rules. Use the documentation in this repository as the source of truth for the current architecture.
 
 ## Why “Garden”?
 

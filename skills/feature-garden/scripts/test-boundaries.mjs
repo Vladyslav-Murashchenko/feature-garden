@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
@@ -71,36 +71,63 @@ function removeEmptyNewDir(path, existed) {
   if (!existed && existsSync(path) && readdirSync(path).length === 0) rmdirSync(path);
 }
 
-function diagnostics(path) {
-  let output;
-  try {
-    output = execFileSync("node_modules/.bin/eslint", ["--no-cache", "--format", "json", path], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-  } catch (error) {
-    output = error.stdout?.toString();
-    if (!output) throw new Error(`ESLint did not return JSON for ${path}: ${error.stderr?.toString() ?? error}`);
+function diagnostics(paths) {
+  const result = spawnSync("node_modules/.bin/eslint", ["--no-cache", "--format", "json", ...paths], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (result.error || ![0, 1].includes(result.status)) {
+    throw new Error(`ESLint failed for ${paths.join(", ")}: ${result.stderr || result.error || `exit ${result.status}`}`);
   }
-  const results = JSON.parse(output);
-  return results.flatMap((result) => result.messages);
+
+  let results;
+  try {
+    results = JSON.parse(result.stdout);
+  } catch {
+    throw new Error(`ESLint did not return JSON for ${paths.join(", ")}: ${result.stderr || result.stdout}`);
+  }
+  if (!Array.isArray(results) || results.some((entry) => !entry || !Array.isArray(entry.messages))) {
+    throw new Error(`ESLint returned invalid diagnostics for ${paths.join(", ")}`);
+  }
+  return results.flatMap(({ filePath, messages }) =>
+    messages.filter(({ severity }) => severity === 2).map((message) => ({ ...message, filePath })),
+  );
 }
 
-function check(label, path, expectedRule) {
+function formatDiagnostics(messages) {
+  return messages.map(({ filePath, line, ruleId, message }) =>
+    `${filePath}${line ? `:${line}` : ""}: ${ruleId ?? "error"}: ${message}`,
+  ).join(" | ") || "no errors";
+}
+
+function checkAllowed(label, paths) {
   console.log(`Test ${++testNumber}: ${label}`);
-  const messages = diagnostics(path).filter(({ severity }) => severity === 2);
-  const matched = expectedRule
-    ? messages.some(({ ruleId }) =>
-        expectedRule.endsWith("/") ? ruleId?.startsWith(expectedRule) : ruleId === expectedRule,
-      )
-    : messages.length === 0;
-  if (matched) {
+  const messages = diagnostics(paths);
+  if (messages.length === 0) {
     console.log(`PASS ${label}`);
     passed++;
   } else {
     console.log(`FAIL ${label}`);
-    console.log(`  Expected: ${expectedRule ?? "no diagnostics"}`);
-    console.log(`  Actual: ${messages.map(({ ruleId, message }) => `${ruleId}: ${message}`).join(" | ") || "no diagnostics"}`);
+    console.log(`  Expected: no errors`);
+    console.log(`  Actual: ${formatDiagnostics(messages)}`);
+    failures.push(label);
+  }
+}
+
+function checkForbidden(label, paths, allowedFiles, forbiddenFiles) {
+  console.log(`Test ${++testNumber}: ${label}`);
+  for (const [path, content] of allowedFiles) writeFile(path, content);
+  const allowedMessages = diagnostics(paths);
+  for (const [path, content] of forbiddenFiles) writeFile(path, content);
+  const forbiddenMessages = diagnostics(paths);
+  if (allowedMessages.length === 0 && forbiddenMessages.length > 0) {
+    console.log(`PASS ${label}`);
+    passed++;
+  } else {
+    console.log(`FAIL ${label}`);
+    console.log(`  Expected: allowed control has no errors; forbidden case has errors`);
+    console.log(`  Allowed control: ${formatDiagnostics(allowedMessages)}`);
+    console.log(`  Forbidden case: ${formatDiagnostics(forbiddenMessages)}`);
     failures.push(label);
   }
 }
@@ -115,6 +142,7 @@ function resetLib() {
 
 try {
   resetLib();
+  writeFile(LIB_B_FILE, 'export const libB = "libB";\n');
   writeFile(LIB_PRIVATE_FILE, 'export const privateLib = "private";\n');
   resetFeature();
   writeFile(join(FEATURE_DIR, "index.ts"), 'export { feature } from "./feature";\n');
@@ -124,54 +152,74 @@ try {
   writeFile(APP_FILE, 'export const app = "app";\n');
 
   writeFile(FEATURE_FILE, `import { lib } from "@/libs/${libName}/${probe}";\nexport const feature = lib;\n`);
-  check("feature -> library", FEATURE_FILE);
+  checkAllowed("feature -> library", [FEATURE_FILE]);
   resetFeature();
 
-  writeFile(LIB_FILE, `import { feature } from "@/features/${probe}";\nexport const lib = feature;\n`);
-  check("library -> feature", LIB_FILE, "boundaries/dependencies");
+  checkForbidden("library -> feature", [LIB_FILE],
+    [[LIB_FILE, `import { libB } from "./${probe}B";\nexport const lib = libB;\n`]],
+    [[LIB_FILE, `import { feature } from "@/features/${probe}";\nexport const lib = feature;\n`]],
+  );
   resetLib();
 
   writeFile(FEATURE_FILE, 'import { child } from "./child";\nexport const feature = child;\n');
-  check("parent -> child public API", FEATURE_FILE);
+  checkAllowed("parent -> child public API", [FEATURE_FILE]);
   resetFeature();
 
-  writeFile(FEATURE_FILE, 'import { child } from "./child/child";\nexport const feature = child;\n');
-  check("parent -> child private module", FEATURE_FILE, "no-restricted-imports");
+  checkForbidden("parent -> child private module", [FEATURE_FILE],
+    [[FEATURE_FILE, 'import { child } from "./child";\nexport const feature = child;\n']],
+    [[FEATURE_FILE, 'import { child } from "./child/child";\nexport const feature = child;\n']],
+  );
   resetFeature();
 
-  writeFile(FEATURE_FILE, `import { sibling } from "@/features/${probe}Sibling";\nexport const feature = sibling;\n`);
-  check("feature -> independent root feature", FEATURE_FILE, "no-restricted-imports");
+  checkForbidden("feature -> independent root feature", [FEATURE_FILE],
+    [[FEATURE_FILE, 'import { child } from "./child";\nexport const feature = child;\n']],
+    [[FEATURE_FILE, `import { sibling } from "@/features/${probe}Sibling";\nexport const feature = sibling;\n`]],
+  );
   resetFeature();
 
   writeFile(APP_FILE, `import { feature } from "@/features/${probe}";\nimport { lib } from "@/libs/${libName}/${probe}";\nexport const app = [feature, lib];\n`);
-  check("app -> root feature and library", APP_FILE);
+  checkAllowed("app -> root feature and library", [APP_FILE]);
 
-  writeFile(APP_FILE, `import { feature } from "@/features/${probe}/feature";\nexport const app = feature;\n`);
-  check("app -> feature private module", APP_FILE, "boundaries/dependencies");
+  checkForbidden("app -> feature private module", [APP_FILE],
+    [[APP_FILE, `import { feature } from "@/features/${probe}";\nexport const app = feature;\n`]],
+    [[APP_FILE, `import { feature } from "@/features/${probe}/feature";\nexport const app = feature;\n`]],
+  );
 
-  writeFile(APP_FILE, `import { child } from "@/features/${probe}/child";\nexport const app = child;\n`);
-  check("app -> nested feature public API", APP_FILE, "boundaries/dependencies");
+  checkForbidden("app -> nested feature public API", [APP_FILE],
+    [[APP_FILE, `import { feature } from "@/features/${probe}";\nexport const app = feature;\n`]],
+    [[APP_FILE, `import { child } from "@/features/${probe}/child";\nexport const app = child;\n`]],
+  );
   writeFile(APP_FILE, 'export const app = "app";\n');
 
-  writeFile(FEATURE_FILE, `import { app } from "${appAlias}";\nexport const feature = app;\n`);
-  check("feature -> app", FEATURE_FILE, "boundaries/dependencies");
+  checkForbidden("feature -> app", [FEATURE_FILE],
+    [[FEATURE_FILE, `import { lib } from "@/libs/${libName}/${probe}";\nexport const feature = lib;\n`]],
+    [[FEATURE_FILE, `import { app } from "${appAlias}";\nexport const feature = app;\n`]],
+  );
   resetFeature();
 
-  writeFile(LIB_FILE, `import { app } from "${appAlias}";\nexport const lib = app;\n`);
-  check("library -> app", LIB_FILE, "boundaries/dependencies");
+  checkForbidden("library -> app", [LIB_FILE],
+    [[LIB_FILE, `import { libB } from "./${probe}B";\nexport const lib = libB;\n`]],
+    [[LIB_FILE, `import { app } from "${appAlias}";\nexport const lib = app;\n`]],
+  );
   resetLib();
 
-  writeFile(NESTED_FILE, 'import { feature } from "..";\nexport const child = feature;\n');
-  check("child -> parent", NESTED_FILE, "no-restricted-imports");
+  checkForbidden("child -> parent", [NESTED_FILE],
+    [[NESTED_FILE, `import { lib } from "@/libs/${libName}/${probe}";\nexport const child = lib;\n`]],
+    [[NESTED_FILE, 'import { feature } from "..";\nexport const child = feature;\n']],
+  );
   writeFile(NESTED_FILE, 'export const child = "child";\n');
 
-  writeFile(FEATURE_FILE, `import { privateLib } from "@/libs/${libName}/_${probe}Private";\nexport const feature = privateLib;\n`);
-  check("feature -> private library module", FEATURE_FILE, "boundaries/dependencies");
+  checkForbidden("feature -> private library module", [FEATURE_FILE],
+    [[FEATURE_FILE, `import { lib } from "@/libs/${libName}/${probe}";\nexport const feature = lib;\n`]],
+    [[FEATURE_FILE, `import { privateLib } from "@/libs/${libName}/_${probe}Private";\nexport const feature = privateLib;\n`]],
+  );
   resetFeature();
 
   writeFile(join(UNKNOWN_LIB_DIR, "module.ts"), 'export const unknown = "unknown";\n');
-  writeFile(FEATURE_FILE, `import { unknown } from "@/libs/${probe}Unknown/module";\nexport const feature = unknown;\n`);
-  check("feature -> undeclared library", FEATURE_FILE, "boundaries/");
+  checkForbidden("feature -> undeclared library", [FEATURE_FILE],
+    [[FEATURE_FILE, `import { lib } from "@/libs/${libName}/${probe}";\nexport const feature = lib;\n`]],
+    [[FEATURE_FILE, `import { unknown } from "@/libs/${probe}Unknown/module";\nexport const feature = unknown;\n`]],
+  );
   resetFeature();
 
   for (const [label, firstImport, secondImport] of [
@@ -179,9 +227,13 @@ try {
     ["absolute", `@/libs/${libName}/${probe}B`, `@/libs/${libName}/${probe}`],
     ["mixed", `./${probe}B`, `@/libs/${libName}/${probe}`],
   ]) {
-    writeFile(LIB_FILE, `import { libB } from "${firstImport}";\nexport const lib = libB;\n`);
-    writeFile(LIB_B_FILE, `import { lib } from "${secondImport}";\nexport const libB = lib;\n`);
-    check(`cycle via ${label} imports`, LIB_FILE, "import-x/no-cycle");
+    checkForbidden(`cycle via ${label} imports`, [LIB_FILE, LIB_B_FILE],
+      [
+        [LIB_FILE, `import { libB } from "${firstImport}";\nexport const lib = libB;\n`],
+        [LIB_B_FILE, 'export const libB = "libB";\n'],
+      ],
+      [[LIB_B_FILE, `import { lib } from "${secondImport}";\nexport const libB = lib;\n`]],
+    );
   }
 } finally {
   removeDir(FEATURE_DIR);
